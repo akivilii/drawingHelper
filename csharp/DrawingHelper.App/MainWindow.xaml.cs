@@ -14,6 +14,7 @@ public partial class MainWindow : Window
 {
     private readonly MainViewModel _vm;
     private readonly GlobalHotkeyService _hotkeys = new();
+    private TopmostKeeper? _topmostKeeper;
     private bool _isCompactSplit;
     private Rect _savedWideBounds;
     private bool _isTileMode;
@@ -81,11 +82,23 @@ public partial class MainWindow : Window
         _hotkeys.ColorStepRequested += delta => Dispatcher.Invoke(() => _vm.StepChecklistColor(delta));
         SyncCanvases();
 
+        // "위 고정": keep re-asserting topmost so a game window can't bury us
+        _topmostKeeper = new TopmostKeeper(this) { Enabled = _vm.IsTopmost };
+        _vm.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(MainViewModel.IsTopmost) && _topmostKeeper is not null)
+                _topmostKeeper.Enabled = _vm.IsTopmost;
+        };
+
         MenuVersion.Header = $"현재 버전 v{UpdateService.CurrentVersion}";
         _ = CheckForUpdateAsync(manual: false);
     }
 
-    private void MainWindow_Closed(object? sender, EventArgs e) => _hotkeys.Dispose();
+    private void MainWindow_Closed(object? sender, EventArgs e)
+    {
+        _hotkeys.Dispose();
+        _topmostKeeper?.Dispose();
+    }
 
     // ------------------------------------------------------------------
     // Update (GitHub latest release -> verified installer -> run it and exit)
