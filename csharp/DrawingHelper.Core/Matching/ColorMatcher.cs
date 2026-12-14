@@ -65,18 +65,30 @@ public sealed class ColorMatcher
     public double KC { get; }
     public double KH { get; }
 
+    /// <summary>
+    /// CIEDE2000 only. 0 = off. When above 0, a candidate whose chroma is below half of a coloured
+    /// target's chroma gets an extra distance of <c>ChromaGuard * (targetC / 2 - candidateC)</c>,
+    /// so light pastel colours stop collapsing into white/grey items of similar lightness.
+    /// </summary>
+    public double ChromaGuard { get; }
+
+    /// <summary>Targets with less Lab chroma than this count as grey and are never guarded.</summary>
+    private const double ChromaGuardMinTarget = 8.0;
+
     public ColorMatcher(
         ItemPalette palette,
         ColorMetric metric = ColorMetric.Ciede2000,
         double kL = 1.0,
         double kC = 1.0,
-        double kH = 1.0)
+        double kH = 1.0,
+        double chromaGuard = 0.0)
     {
         Palette = palette;
         Metric = metric;
         KL = kL;
         KC = kC;
         KH = kH;
+        ChromaGuard = Math.Max(0.0, chromaGuard);
 
         int n = palette.Count;
         _paletteRgb = new Rgb24[n];
@@ -95,6 +107,16 @@ public sealed class ColorMatcher
             _paletteChroma[i] = Math.Sqrt(lab.A * lab.A + lab.B * lab.B);
             _paletteOkLab[i] = ColorSpace.LinearToOkLab(_paletteLin[i]);
         }
+    }
+
+    /// <summary>Extra squared distance for a candidate much greyer than a coloured target (see <see cref="ChromaGuard"/>).</summary>
+    private double ChromaPenaltySq(double targetChroma, int paletteIdx)
+    {
+        if (ChromaGuard <= 0.0 || targetChroma < ChromaGuardMinTarget) return 0.0;
+        double loss = 0.5 * targetChroma - _paletteChroma[paletteIdx];
+        if (loss <= 0.0) return 0.0;
+        double p = ChromaGuard * loss;
+        return p * p;
     }
 
     public (int BestIndex, double BestDistance) MatchSingle(Rgb24 target)
@@ -125,15 +147,18 @@ public sealed class ColorMatcher
                 bestIdx = seedIdx;
                 double bestSq = ColorDistance.Ciede2000SquaredBounded(
                     in qLab, qC, in _paletteLab[seedIdx], _paletteChroma[seedIdx],
-                    double.PositiveInfinity, KL, KC, KH);
+                    double.PositiveInfinity, KL, KC, KH) + ChromaPenaltySq(qC, seedIdx);
 
-                // Exact branch-and-bound scan over all palette entries
+                // Exact branch-and-bound scan over all palette entries.
+                // The chroma penalty only adds distance, so the bounded early-outs stay exact.
                 for (int i = 0; i < m; i++)
                 {
                     if (i == seedIdx) continue;
+                    double pen = ChromaPenaltySq(qC, i);
+                    if (pen > bestSq) continue;
                     double sq = ColorDistance.Ciede2000SquaredBounded(
                         in qLab, qC, in _paletteLab[i], _paletteChroma[i],
-                        bestSq, KL, KC, KH);
+                        bestSq - pen, KL, KC, KH) + pen;
                     if (sq < bestSq || (sq == bestSq && i < bestIdx))
                     {
                         bestSq = sq;
@@ -185,13 +210,15 @@ public sealed class ColorMatcher
         var scores = new (int Idx, double Dist)[m];
 
         LabColor? qLab = Metric is ColorMetric.Ciede2000 or ColorMetric.Cie76 ? ColorSpace.RgbToLab(target) : null;
+        double qChroma = qLab is { } ql ? Math.Sqrt(ql.A * ql.A + ql.B * ql.B) : 0.0;
         OkLabColor? qOk = Metric == ColorMetric.OkLab ? ColorSpace.RgbToOkLab(target) : null;
 
         for (int i = 0; i < m; i++)
         {
             double d = Metric switch
             {
-                ColorMetric.Ciede2000 => ColorDistance.Ciede2000(qLab!.Value, in _paletteLab[i], KL, KC, KH),
+                ColorMetric.Ciede2000 => Math.Sqrt(
+                    Math.Pow(ColorDistance.Ciede2000(qLab!.Value, in _paletteLab[i], KL, KC, KH), 2) + ChromaPenaltySq(qChroma, i)),
                 ColorMetric.OkLab => ColorDistance.OkLabDistance(qOk!.Value, in _paletteOkLab[i]),
                 ColorMetric.Cie76 => ColorDistance.Cie76Distance(qLab!.Value, in _paletteLab[i]),
                 ColorMetric.Redmean => ColorDistance.RedmeanDistance(target, _paletteRgb[i]),

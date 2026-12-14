@@ -8,7 +8,7 @@ namespace DrawingHelper.Setup;
 public partial class App : Application
 {
     public const string AppName = "DrawingHelper";
-    public const string AppVersion = "1.1.3";
+    public const string AppVersion = "1.1.4";
     public const string ManifestFileName = ".install_manifest.txt";
     public const string UninstallRegKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\DrawingHelper";
 

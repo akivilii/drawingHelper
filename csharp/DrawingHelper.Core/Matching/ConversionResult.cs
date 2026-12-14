@@ -14,7 +14,8 @@ public sealed record ConversionOptions(
     double KL = 1.0,
     double KC = 1.0,
     double KH = 1.0,
-    CropRect? Crop = null);
+    CropRect? Crop = null,
+    double ChromaGuard = 0.0);
 
 public readonly record struct ColorUsage(PaletteColor Color, int Count);
 
@@ -196,7 +197,7 @@ public static class ImageConverterEngine
             options.ResampleMode,
             options.Crop);
 
-        var matcher = new ColorMatcher(palette, options.Metric, options.KL, options.KC, options.KH);
+        var matcher = new ColorMatcher(palette, options.Metric, options.KL, options.KC, options.KH, options.ChromaGuard);
         var (indices, dists) = matcher.MatchImage(
             resized, dstW, dstH, options.Dithering, options.DitherStrength);
 
@@ -214,7 +215,7 @@ public static class ImageConverterEngine
             int idx = indices[i];
             pixelRgb[i] = palette[idx].Rgb;
             if (options.Metric == ColorMetric.Ciede2000 &&
-                options.KL == 1.0 && options.KC == 1.0 && options.KH == 1.0)
+                options.KL == 1.0 && options.KC == 1.0 && options.KH == 1.0 && options.ChromaGuard == 0.0)
             {
                 de00[i] = dists[i];
             }

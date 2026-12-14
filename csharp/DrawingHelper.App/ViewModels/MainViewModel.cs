@@ -705,7 +705,9 @@ public sealed class MainViewModel : ObservableObject
             ResampleMode: ResampleMode.Box,
             Metric: SelectedMetric,
             Dithering: SelectedDither,
-            Crop: effectiveCrop);
+            Crop: effectiveCrop,
+            // Keeps coloured pixels (pastel mint, sky blue, pink...) from turning into white/grey items.
+            ChromaGuard: 3.0);
 
         var pixelsCopy = _sourcePixels;
         int sw = _sourceW, sh = _sourceH;

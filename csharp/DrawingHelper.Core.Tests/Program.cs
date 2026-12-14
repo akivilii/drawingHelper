@@ -241,5 +241,38 @@ RunTest("SetPixel manual edit and CropRect conversion", () =>
     Assert(res.PixelRgb[5 * 32 + 7] == palette[newIdx].Rgb, "SetPixel did not update PixelRgb");
 });
 
+RunTest("ChromaGuard keeps coloured targets off grey items and leaves greys alone", () =>
+{
+    double Chroma(Rgb24 c)
+    {
+        var lab = ColorSpace.RgbToLab(c);
+        return Math.Sqrt(lab.A * lab.A + lab.B * lab.B);
+    }
+
+    var plain = new ColorMatcher(palette);
+    var guarded = new ColorMatcher(palette, ColorMetric.Ciede2000, chromaGuard: 3.0);
+
+    // Greyish sky blue: plain CIEDE2000 picks a neutral grey dye
+    var sky = new Rgb24(120, 160, 176);
+    var (plainIdx, _) = plain.MatchSingle(sky);
+    var (guardIdx, _) = guarded.MatchSingle(sky);
+    Assert(Chroma(palette[plainIdx].Rgb) < 6, $"Expected plain match to be grey, got {palette[plainIdx].KoreanName}");
+    Assert(Chroma(palette[guardIdx].Rgb) >= 6, $"Guarded match is still grey: {palette[guardIdx].KoreanName}");
+
+    // Neutral targets must match exactly as before
+    foreach (var grey in new[] { new Rgb24(255, 255, 255), new Rgb24(200, 200, 200), new Rgb24(128, 128, 128), new Rgb24(10, 10, 10) })
+        Assert(plain.MatchSingle(grey).BestIndex == guarded.MatchSingle(grey).BestIndex, $"Grey {grey} changed match");
+
+    // The pruned fast path must agree with an unpruned full scan
+    var rng = new Random(7);
+    for (int t = 0; t < 500; t++)
+    {
+        var c = new Rgb24((byte)rng.Next(256), (byte)rng.Next(256), (byte)rng.Next(256));
+        int fast = guarded.MatchSingle(c).BestIndex;
+        int full = guarded.MatchTopK(c, 1)[0].PaletteIndex;
+        Assert(fast == full, $"Pruned/full mismatch at {c}: {fast} vs {full}");
+    }
+});
+
 Console.WriteLine($"\nSummary: {passed} passed, {failed} failed.");
 return failed == 0 ? 0 : 1;
