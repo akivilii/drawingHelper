@@ -159,6 +159,10 @@
                               Click="OnToggleGlobalHotkeysClick"/>
                     <MenuItem Header="강조 해제 (Esc)" Click="OnClearHighlightClick" IsEnabled="{Binding HasResult}"/>
                 </MenuItem>
+                <MenuItem Header="도움말">
+                    <MenuItem x:Name="MenuCheckUpdate" Header="업데이트 확인..." Click="OnCheckUpdateClick"/>
+                    <MenuItem x:Name="MenuVersion" IsEnabled="False"/>
+                </MenuItem>
             </Menu>
 
             <!-- Centered Workspace Pill -->

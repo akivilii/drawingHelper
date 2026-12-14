@@ -80,9 +80,95 @@ public partial class MainWindow : Window
         _hotkeys.TileDirectionRequested += (dx, dy) => Dispatcher.Invoke(() => _vm.MoveTileDirection(dx, dy));
         _hotkeys.ColorStepRequested += delta => Dispatcher.Invoke(() => _vm.StepChecklistColor(delta));
         SyncCanvases();
+
+        MenuVersion.Header = $"현재 버전 v{UpdateService.CurrentVersion}";
+        _ = CheckForUpdateAsync(manual: false);
     }
 
     private void MainWindow_Closed(object? sender, EventArgs e) => _hotkeys.Dispose();
+
+    // ------------------------------------------------------------------
+    // Update (GitHub latest release -> verified installer -> run it and exit)
+    // ------------------------------------------------------------------
+    private bool _isUpdating;
+
+    private async void OnCheckUpdateClick(object sender, RoutedEventArgs e) => await CheckForUpdateAsync(manual: true);
+
+    private async Task CheckForUpdateAsync(bool manual)
+    {
+        if (_isUpdating) return;
+        _isUpdating = true;
+        MenuCheckUpdate.IsEnabled = false;
+        try
+        {
+            UpdateInfo? info;
+            try
+            {
+                info = await UpdateService.CheckAsync();
+            }
+            catch (Exception ex)
+            {
+                // Startup check stays silent when offline; a manual check reports why.
+                if (manual)
+                    MessageBox.Show(this, $"업데이트 정보를 가져오지 못했습니다.\n{ex.Message}", "업데이트",
+                        MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            if (info is null)
+            {
+                if (manual)
+                    MessageBox.Show(this, $"최신 버전입니다. (v{UpdateService.CurrentVersion})", "업데이트",
+                        MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            if (!UpdateService.IsInstalledCopy())
+            {
+                // Portable ZIP copy: nothing to overwrite in place, so send the user to the release page.
+                var open = MessageBox.Show(this,
+                    $"새 버전 v{info.Version}이 있습니다. (현재 v{UpdateService.CurrentVersion})\n" +
+                    "포터블 버전은 자동 업데이트가 되지 않습니다. 다운로드 페이지를 열까요?",
+                    "업데이트", MessageBoxButton.YesNo, MessageBoxImage.Information);
+                if (open == MessageBoxResult.Yes)
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(info.PageUrl) { UseShellExecute = true });
+                return;
+            }
+
+            var answer = MessageBox.Show(this,
+                $"새 버전 v{info.Version}이 있습니다. (현재 v{UpdateService.CurrentVersion})\n" +
+                "지금 업데이트할까요? 앱이 종료되고 설치 프로그램이 실행됩니다." +
+                (_vm.HasResult ? "\n저장하지 않은 진행 상태는 사라집니다." : ""),
+                "업데이트", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (answer != MessageBoxResult.Yes) return;
+
+            string setupPath;
+            try
+            {
+                var progress = new Progress<int>(p => _vm.StatusText = $"업데이트 받는 중... {p}%");
+                setupPath = await UpdateService.DownloadSetupAsync(info, progress);
+            }
+            catch (Exception ex)
+            {
+                _vm.StatusText = "업데이트 실패";
+                MessageBox.Show(this, $"업데이트를 받지 못했습니다.\n{ex.Message}", "업데이트",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(setupPath)
+            {
+                UseShellExecute = true,
+                WorkingDirectory = Path.GetDirectoryName(setupPath)!
+            });
+            Application.Current.Shutdown();
+        }
+        finally
+        {
+            _isUpdating = false;
+            MenuCheckUpdate.IsEnabled = true;
+        }
+    }
 
     private void SyncCanvases()
     {

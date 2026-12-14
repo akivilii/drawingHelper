@@ -13,6 +13,7 @@ public partial class SetupWindow : Window
     private const string PayloadResourceName = "DrawingHelper.Setup.app_payload.zip";
     private int _step = 1;
     private string _installedExePath = "";
+    private readonly bool _isUpdate;
 
     public SetupWindow()
     {
@@ -21,7 +22,92 @@ public partial class SetupWindow : Window
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "Programs",
             App.AppName);
+
+        // Existing install found: update it in place (same folder, files overwritten).
+        string? existingDir = FindExistingInstallDir();
+        if (existingDir is not null)
+        {
+            _isUpdate = true;
+            TxtInstallDir.Text = existingDir;
+            LblSpaceHint.Text = "기존 설치를 찾았습니다. 이 위치에 새 버전으로 업데이트합니다.";
+        }
         UpdateStepUi();
+    }
+
+    private static string? FindExistingInstallDir()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(App.UninstallRegKey);
+            if (key?.GetValue("InstallLocation") is string dir &&
+                App.IsSafeInstallDir(dir, out _) &&
+                File.Exists(Path.Combine(dir, "DrawingHelper.exe")))
+                return dir;
+        }
+        catch
+        {
+            // No readable registry entry: treat as a fresh install.
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Files of a running DrawingHelper are locked, so it must be closed before overwriting.
+    /// Returns false if the user chose not to close it.
+    /// </summary>
+    private bool CloseRunningApp(string installDir)
+    {
+        string exePath = Path.GetFullPath(Path.Combine(installDir, "DrawingHelper.exe"));
+        var running = new List<Process>();
+        foreach (var p in Process.GetProcessesByName("DrawingHelper"))
+        {
+            try
+            {
+                if (p.MainModule?.FileName is string f &&
+                    string.Equals(Path.GetFullPath(f), exePath, StringComparison.OrdinalIgnoreCase))
+                {
+                    running.Add(p);
+                    continue;
+                }
+            }
+            catch
+            {
+                // Process exited or is inaccessible: not ours to close.
+            }
+            p.Dispose();
+        }
+
+        if (running.Count == 0) return true;
+
+        var answer = MessageBox.Show(this,
+            "DrawingHelper가 실행 중입니다. 종료하고 계속할까요?\n저장하지 않은 진행 상태는 사라집니다.",
+            "업데이트", MessageBoxButton.YesNo, MessageBoxImage.Question);
+        if (answer != MessageBoxResult.Yes)
+        {
+            foreach (var p in running) p.Dispose();
+            return false;
+        }
+
+        foreach (var p in running)
+        {
+            using (p)
+            {
+                try
+                {
+                    p.CloseMainWindow();
+                    if (!p.WaitForExit(5000))
+                    {
+                        p.Kill();
+                        p.WaitForExit(5000);
+                    }
+                }
+                catch
+                {
+                    // Already exited.
+                }
+            }
+        }
+        return true;
     }
 
     private void UpdateStepUi()
@@ -51,7 +137,7 @@ public partial class SetupWindow : Window
         BtnNext.Content = _step switch
         {
             1 => "다음 >",
-            2 => "설치",
+            2 => _isUpdate ? "업데이트" : "설치",
             4 => "마침",
             _ => "설치 중..."
         };
@@ -100,6 +186,8 @@ public partial class SetupWindow : Window
 
         if (_step == 2)
         {
+            if (!CloseRunningApp(TxtInstallDir.Text.Trim()))
+                return;
             _step = 3;
             UpdateStepUi();
             await RunInstallAsync();
