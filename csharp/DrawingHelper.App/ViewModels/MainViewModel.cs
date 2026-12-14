@@ -153,8 +153,8 @@ public sealed class MainViewModel : ObservableObject
             GridCountOptions.Add(new GridCountOption(n, n * GridUnit, $"{n} ({n * GridUnit})"));
         GridCountOptions.Add(GridCountOption.CustomPrompt);
 
-        _selectedWidthTiles = GridCountOptions[3];  // default 4 (128px)
-        _selectedHeightTiles = GridCountOptions[3]; // default 4 (128px)
+        _selectedWidthTiles = GridCountOptions[1];  // default 2 (64px)
+        _selectedHeightTiles = GridCountOptions[1]; // default 2 (64px)
 
         GridFitOptions =
         [
