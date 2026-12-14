@@ -92,7 +92,6 @@ public partial class MainWindow : Window
         // Canvas size must be set before UpdateState: tile slicing and the cached bitmap depend on it.
         MainCanvas.TileSize = _vm.TileSize;
         NavigatorCanvas.TileSize = _vm.TileSize;
-        CropCanvas.TileSize = _vm.TileSize;
 
         MainCanvas.IsOverviewMode = !_isTileMode;
         MainCanvas.UpdateState(

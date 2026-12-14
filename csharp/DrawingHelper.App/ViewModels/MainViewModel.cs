@@ -68,19 +68,23 @@ public sealed record GridFitOption(ResizeMode Mode, string Label)
 
 public sealed class MainViewModel : ObservableObject
 {
-    public const int DefaultTileSize = 32;
+    /// <summary>Pixels per step of the W×H size combo boxes. Fixed: the image size never depends on the zoom-view size.</summary>
+    public const int GridUnit = 32;
     public const int DefaultPresetMaxTiles = 16;
-    /// <summary>Upper bound of the whole canvas edge in pixels (was 128 tiles x 32px). Keeps memory bounded for every tile size.</summary>
-    public const int MaxCanvasPixels = 4096;
+    public const int MaxTiles = 128;
 
-    /// <summary>Selectable canvas (tile) edge lengths in pixels.</summary>
+    public const int DefaultTileSize = 32;
+
+    /// <summary>Selectable zoom-view (tile) edge lengths in pixels.</summary>
     public static readonly int[] TileSizeChoices = [32, 64, 128];
 
     private int _tileSize = DefaultTileSize;
 
-    /// <summary>Edge length in pixels of one canvas (tile). Change it through <see cref="SelectedTileSize"/>.</summary>
+    /// <summary>
+    /// Edge length in pixels of one zoom-view tile. Only changes how the converted image is split into
+    /// tiles for viewing, navigation and checklists; the image itself is not changed.
+    /// </summary>
     public int TileSize => _tileSize;
-    public int MaxTiles => MaxCanvasPixels / _tileSize;
     public string TileSizeLabel => $"{_tileSize}×{_tileSize}";
     public int[] TileSizeOptions => TileSizeChoices;
 
@@ -146,7 +150,7 @@ public sealed class MainViewModel : ObservableObject
     public MainViewModel()
     {
         for (int n = 1; n <= DefaultPresetMaxTiles; n++)
-            GridCountOptions.Add(new GridCountOption(n, n * TileSize, $"{n} ({n * TileSize})"));
+            GridCountOptions.Add(new GridCountOption(n, n * GridUnit, $"{n} ({n * GridUnit})"));
         GridCountOptions.Add(GridCountOption.CustomPrompt);
 
         _selectedWidthTiles = GridCountOptions[3];  // default 4 (128px)
@@ -285,68 +289,29 @@ public sealed class MainViewModel : ObservableObject
 
     private void ApplyTileSize(int size)
     {
-        int wTiles = _selectedWidthTiles.Tiles;
-        int hTiles = _selectedHeightTiles.Tiles;
-        bool hadResult = HasResult;
-
+        int oldSize = _tileSize;
         _tileSize = size;
-
-        // The old result was built with the old canvas size, so it is dropped and rebuilt below.
-        if (hadResult)
-        {
-            Result = null;
-            _undoStack.Clear();
-            RaisePropertyChanged(nameof(CanUndo));
-            _completedTiles.Clear();
-            _completedColors.Clear();
-            TileChoices.Clear();
-            TileColors.Clear();
-            ClearHighlight();
-        }
-
-        _syncingTiles = true;
-        try
-        {
-            GridCountOptions.Clear();
-            for (int n = 1; n <= Math.Min(DefaultPresetMaxTiles, MaxTiles); n++)
-                GridCountOptions.Add(new GridCountOption(n, n * _tileSize, $"{n} ({n * _tileSize})"));
-            GridCountOptions.Add(GridCountOption.CustomPrompt);
-
-            _selectedWidthTiles = GetOrAddGridOption(wTiles);
-            _selectedHeightTiles = GetOrAddGridOption(hTiles);
-        }
-        finally
-        {
-            _syncingTiles = false;
-        }
-
-        if (_isImageFirstMode && HasSource)
-            SyncHeightFromWidth();
 
         RaisePropertyChanged(nameof(SelectedTileSize));
         RaisePropertyChanged(nameof(TileSize));
         RaisePropertyChanged(nameof(TileSizeLabel));
-        RaisePropertyChanged(nameof(MaxTiles));
-        RaisePropertyChanged(nameof(SelectedWidthTiles));
-        RaisePropertyChanged(nameof(SelectedHeightTiles));
+
+        // The converted image stays exactly as it is; only the tile split changes.
+        if (_result is not null)
+        {
+            // Stay on the tile that holds the top-left pixel of the previously selected tile.
+            var (cols, rows) = _result.TileGridShape(_tileSize);
+            int col = Math.Clamp(_selectedTile.Col * oldSize / _tileSize, 0, cols - 1);
+            int row = Math.Clamp(_selectedTile.Row * oldSize / _tileSize, 0, rows - 1);
+
+            // Tile indices mean different areas now, so per-tile done marks can't be carried over.
+            _completedTiles.Clear();
+            _completedColors.Clear();
+            SelectTile((col, row));
+            StatusText = $"칸 크기 {TileSizeLabel} · {cols}×{rows}칸 (완료 표시 초기화)";
+        }
+
         NotifyCanvasChanged();
-
-        if (hadResult)
-            _ = ReconvertAsync();
-        else if (HasSource)
-            StatusText = $"캔버스 {TileSizeLabel} · {_selectedWidthTiles.Tiles}×{_selectedHeightTiles.Tiles}칸";
-    }
-
-    private async Task ReconvertAsync()
-    {
-        try
-        {
-            await ConvertAsync();
-        }
-        catch (Exception ex)
-        {
-            StatusText = $"변환 실패: {ex.Message}";
-        }
     }
 
     public GridCountOption GetOrAddGridOption(int tiles)
@@ -358,7 +323,7 @@ public sealed class MainViewModel : ObservableObject
                 return opt;
         }
 
-        var created = new GridCountOption(clamped, clamped * TileSize, $"{clamped} ({clamped * TileSize})");
+        var created = new GridCountOption(clamped, clamped * GridUnit, $"{clamped} ({clamped * GridUnit})");
         int insertIdx = GridCountOptions.Count - 1; // right before "직접 입력..."
         for (int i = 0; i < GridCountOptions.Count; i++)
         {

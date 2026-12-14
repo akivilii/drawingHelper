@@ -241,12 +241,6 @@
                                  Checked="OnGridFirstChecked"
                                  Margin="0,0,6,0" ToolTip="원하는 칸 수(W×H)를 고정하고 사진을 그 안에 맞춥니다"/>
 
-                    <!-- Canvas (tile) size: 32×32 / 64×64 / 128×128 pixels per canvas -->
-                    <ComboBox x:Name="CmbTileSize" ItemsSource="{Binding TileSizeOptions}"
-                              SelectedItem="{Binding SelectedTileSize, Mode=TwoWay}"
-                              ItemStringFormat="{}{0}×{0}" Width="84" Margin="0,0,6,0"
-                              ToolTip="캔버스 한 칸의 크기 (32 / 64 / 128). 바꾸면 현재 결과가 새 크기로 다시 변환됩니다"/>
-
                     <!-- W x H Tile Selectors (mouse-wheel + bottom custom input supported) -->
                     <ComboBox x:Name="CmbWidthTiles" ItemsSource="{Binding GridCountOptions}"
                               SelectedItem="{Binding SelectedWidthTiles, Mode=TwoWay}"
@@ -273,7 +267,12 @@
                     <RadioButton x:Name="RbViewOverview" Content="전체" GroupName="CanvasViewMode"
                                  Style="{StaticResource StudioModeToggle}" IsChecked="True" Checked="OnCanvasViewModeChanged" Margin="0,0,2,0"/>
                     <RadioButton x:Name="RbViewTile" Content="{Binding TileSizeLabel}" GroupName="CanvasViewMode"
-                                 Style="{StaticResource StudioModeToggle}" Checked="OnCanvasViewModeChanged" IsEnabled="{Binding HasResult}" Margin="0,0,5,0"/>
+                                 Style="{StaticResource StudioModeToggle}" Checked="OnCanvasViewModeChanged" IsEnabled="{Binding HasResult}" Margin="0,0,2,0"/>
+                    <!-- 캔버스 크기 선택: 확대 보기 한 칸을 32×32 / 64×64 / 128×128 로 나눔 (그림 크기는 그대로) -->
+                    <ComboBox x:Name="CmbCanvasSize" ItemsSource="{Binding TileSizeOptions}"
+                              SelectedItem="{Binding SelectedTileSize, Mode=TwoWay}"
+                              ItemStringFormat="{}{0}×{0}" Width="84" Margin="0,0,5,0"
+                              ToolTip="캔버스 크기 (확대 보기 한 칸). 그림 크기는 바뀌지 않습니다"/>
 
                     <Button Content="◀" Click="OnPrevTileClick" IsEnabled="{Binding HasResult}" Width="22" Padding="0"/>
                     <ComboBox ItemsSource="{Binding TileChoices}" SelectedItem="{Binding SelectedTileChoice, Mode=TwoWay}"
