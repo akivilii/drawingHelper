@@ -11,6 +11,10 @@ public sealed class ProjectProgress
     [JsonPropertyName("height")]
     public int Height { get; set; }
 
+    /// <summary>Canvas (tile) edge length in pixels: 32, 64 or 128. Files saved before this field existed are 32.</summary>
+    [JsonPropertyName("tile_size")]
+    public int TileSize { get; set; } = 32;
+
     [JsonPropertyName("selected_tile")]
     public int[] SelectedTile { get; set; } = [0, 0];
 

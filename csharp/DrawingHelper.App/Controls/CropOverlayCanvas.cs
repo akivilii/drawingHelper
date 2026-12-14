@@ -16,6 +16,9 @@ namespace DrawingHelper.App.Controls;
 /// </summary>
 public sealed class CropOverlayCanvas : FrameworkElement
 {
+    /// <summary>Canvas (tile) edge length in pixels, used for the pixel size shown in the badge.</summary>
+    public int TileSize { get; set; } = 32;
+
     private static readonly SolidColorBrush WellBrush = Freeze(new SolidColorBrush(Color.FromRgb(0x1E, 0x1E, 0x1E)));
     private static readonly SolidColorBrush MaskBrush = Freeze(new SolidColorBrush(Color.FromArgb(175, 0x0A, 0x0A, 0x0D)));
     private static readonly Pen CropBorderPen = Freeze(new Pen(new SolidColorBrush(Color.FromRgb(0x38, 0xBD, 0xF8)), 2.0));
@@ -264,7 +267,7 @@ public sealed class CropOverlayCanvas : FrameworkElement
 
         // Compact floating badge showing live tile grid & pixel crop size
         var crop = CurrentCrop;
-        string badgeText = $"{showCols}×{showRows}칸 ({showCols * 32}×{showRows * 32}px)  |  원본영역 {crop.Width}×{crop.Height}";
+        string badgeText = $"{showCols}×{showRows}칸 ({showCols * TileSize}×{showRows * TileSize}px)  |  원본영역 {crop.Width}×{crop.Height}";
         double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
         var ft = new FormattedText(badgeText, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
             BadgeFont, 11, Brushes.White, dpi);

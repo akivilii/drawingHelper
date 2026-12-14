@@ -68,9 +68,21 @@ public sealed record GridFitOption(ResizeMode Mode, string Label)
 
 public sealed class MainViewModel : ObservableObject
 {
-    public const int TileSize = 32;
+    public const int DefaultTileSize = 32;
     public const int DefaultPresetMaxTiles = 16;
-    public const int MaxTiles = 128;
+    /// <summary>Upper bound of the whole canvas edge in pixels (was 128 tiles x 32px). Keeps memory bounded for every tile size.</summary>
+    public const int MaxCanvasPixels = 4096;
+
+    /// <summary>Selectable canvas (tile) edge lengths in pixels.</summary>
+    public static readonly int[] TileSizeChoices = [32, 64, 128];
+
+    private int _tileSize = DefaultTileSize;
+
+    /// <summary>Edge length in pixels of one canvas (tile). Change it through <see cref="SelectedTileSize"/>.</summary>
+    public int TileSize => _tileSize;
+    public int MaxTiles => MaxCanvasPixels / _tileSize;
+    public string TileSizeLabel => $"{_tileSize}×{_tileSize}";
+    public int[] TileSizeOptions => TileSizeChoices;
 
     private readonly ItemPalette _fullPalette;
     private Rgb24[]? _sourcePixels;
@@ -253,6 +265,87 @@ public sealed class MainViewModel : ObservableObject
             }
             if (SetProperty(ref _selectedHeightTiles, value) && _isImageFirstMode && !_syncingTiles)
                 SyncWidthFromHeight();
+        }
+    }
+
+    public int SelectedTileSize
+    {
+        get => _tileSize;
+        set
+        {
+            if (value == _tileSize) return;
+            if (_isBusy || Array.IndexOf(TileSizeChoices, value) < 0)
+            {
+                RaisePropertyChanged(nameof(SelectedTileSize)); // snap the combo box back
+                return;
+            }
+            ApplyTileSize(value);
+        }
+    }
+
+    private void ApplyTileSize(int size)
+    {
+        int wTiles = _selectedWidthTiles.Tiles;
+        int hTiles = _selectedHeightTiles.Tiles;
+        bool hadResult = HasResult;
+
+        _tileSize = size;
+
+        // The old result was built with the old canvas size, so it is dropped and rebuilt below.
+        if (hadResult)
+        {
+            Result = null;
+            _undoStack.Clear();
+            RaisePropertyChanged(nameof(CanUndo));
+            _completedTiles.Clear();
+            _completedColors.Clear();
+            TileChoices.Clear();
+            TileColors.Clear();
+            ClearHighlight();
+        }
+
+        _syncingTiles = true;
+        try
+        {
+            GridCountOptions.Clear();
+            for (int n = 1; n <= Math.Min(DefaultPresetMaxTiles, MaxTiles); n++)
+                GridCountOptions.Add(new GridCountOption(n, n * _tileSize, $"{n} ({n * _tileSize})"));
+            GridCountOptions.Add(GridCountOption.CustomPrompt);
+
+            _selectedWidthTiles = GetOrAddGridOption(wTiles);
+            _selectedHeightTiles = GetOrAddGridOption(hTiles);
+        }
+        finally
+        {
+            _syncingTiles = false;
+        }
+
+        if (_isImageFirstMode && HasSource)
+            SyncHeightFromWidth();
+
+        RaisePropertyChanged(nameof(SelectedTileSize));
+        RaisePropertyChanged(nameof(TileSize));
+        RaisePropertyChanged(nameof(TileSizeLabel));
+        RaisePropertyChanged(nameof(MaxTiles));
+        RaisePropertyChanged(nameof(SelectedWidthTiles));
+        RaisePropertyChanged(nameof(SelectedHeightTiles));
+        NotifyCanvasChanged();
+
+        if (hadResult)
+            _ = ReconvertAsync();
+        else if (HasSource)
+            StatusText = $"캔버스 {TileSizeLabel} · {_selectedWidthTiles.Tiles}×{_selectedHeightTiles.Tiles}칸";
+    }
+
+    private async Task ReconvertAsync()
+    {
+        try
+        {
+            await ConvertAsync();
+        }
+        catch (Exception ex)
+        {
+            StatusText = $"변환 실패: {ex.Message}";
         }
     }
 
@@ -1025,6 +1118,7 @@ public sealed class MainViewModel : ObservableObject
         {
             Width = _result.Width,
             Height = _result.Height,
+            TileSize = _tileSize,
             SelectedTile = [_selectedTile.Col, _selectedTile.Row],
             CompletedTiles = _completedTiles.OrderBy(t => t.Row).ThenBy(t => t.Col)
                 .Select(t => new[] { t.Col, t.Row }).ToList(),
@@ -1040,6 +1134,11 @@ public sealed class MainViewModel : ObservableObject
     {
         if (_result is null) return;
         var prog = ProgressStore.Load(path);
+        if (prog.TileSize != _tileSize)
+        {
+            StatusText = $"진행 파일은 {prog.TileSize}×{prog.TileSize} 캔버스용입니다. 캔버스 크기를 맞춘 뒤 다시 불러오세요.";
+            return;
+        }
         var (cols, rows) = _result.TileGridShape(TileSize);
         int paletteCount = _result.Palette.Count;
 

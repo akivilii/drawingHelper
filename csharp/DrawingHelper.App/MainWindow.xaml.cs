@@ -89,6 +89,11 @@ public partial class MainWindow : Window
         if (!_isCropActive)
             EmptyOriginalPreview.Visibility = _vm.HasResult ? Visibility.Collapsed : Visibility.Visible;
 
+        // Canvas size must be set before UpdateState: tile slicing and the cached bitmap depend on it.
+        MainCanvas.TileSize = _vm.TileSize;
+        NavigatorCanvas.TileSize = _vm.TileSize;
+        CropCanvas.TileSize = _vm.TileSize;
+
         MainCanvas.IsOverviewMode = !_isTileMode;
         MainCanvas.UpdateState(
             _vm.Result,

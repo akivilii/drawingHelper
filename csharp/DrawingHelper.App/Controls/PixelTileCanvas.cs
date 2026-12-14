@@ -30,7 +30,8 @@ public enum CanvasToolMode
 /// </summary>
 public sealed class PixelTileCanvas : FrameworkElement
 {
-    public const int TileSize = 32;
+    /// <summary>Canvas (tile) edge length in pixels (32 / 64 / 128). Set before <c>UpdateState</c>.</summary>
+    public int TileSize { get; set; } = 32;
     private const double MinZoom = 1.0;
     private const double MaxZoom = 12.0;
 

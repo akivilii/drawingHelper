@@ -139,7 +139,7 @@ public sealed class CustomGridDialog : Window
 
         inputRow.Children.Add(new TextBlock
         {
-            Text = $"칸  (1 ~ {MainViewModel.MaxTiles})",
+            Text = $"칸  (1 ~ {_vm.MaxTiles})",
             Foreground = mutedBrush,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(8, 0, 0, 0)
@@ -154,6 +154,7 @@ public sealed class CustomGridDialog : Window
         };
         foreach (int preset in new[] { 20, 24, 32, 48, 64 })
         {
+            if (preset > _vm.MaxTiles) continue;
             int p = preset;
             var btn = new Button
             {
@@ -162,7 +163,7 @@ public sealed class CustomGridDialog : Window
                 MinHeight = 20,
                 FontSize = 10.5,
                 Margin = new Thickness(0, 0, 4, 0),
-                ToolTip = $"{p}칸 ({p * MainViewModel.TileSize}px)"
+                ToolTip = $"{p}칸 ({p * _vm.TileSize}px)"
             };
             btn.Click += (_, _) =>
             {
@@ -234,7 +235,7 @@ public sealed class CustomGridDialog : Window
         if (e.Key is Key.Up or Key.Down)
         {
             int cur = TryReadTiles(out int v) ? v : EnteredTiles;
-            int next = Math.Clamp(cur + (e.Key == Key.Up ? 1 : -1), 1, MainViewModel.MaxTiles);
+            int next = Math.Clamp(cur + (e.Key == Key.Up ? 1 : -1), 1, _vm.MaxTiles);
             _inputBox.Text = next.ToString(CultureInfo.InvariantCulture);
             _inputBox.SelectAll();
             e.Handled = true;
@@ -244,7 +245,7 @@ public sealed class CustomGridDialog : Window
     private void InputBox_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
         int cur = TryReadTiles(out int v) ? v : EnteredTiles;
-        int next = Math.Clamp(cur + (e.Delta > 0 ? 1 : -1), 1, MainViewModel.MaxTiles);
+        int next = Math.Clamp(cur + (e.Delta > 0 ? 1 : -1), 1, _vm.MaxTiles);
         _inputBox.Text = next.ToString(CultureInfo.InvariantCulture);
         _inputBox.SelectAll();
         e.Handled = true;
@@ -253,7 +254,7 @@ public sealed class CustomGridDialog : Window
     private bool TryReadTiles(out int tiles)
     {
         if (int.TryParse(_inputBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int v) &&
-            v >= 1 && v <= MainViewModel.MaxTiles)
+            v >= 1 && v <= _vm.MaxTiles)
         {
             tiles = v;
             return true;
@@ -266,7 +267,7 @@ public sealed class CustomGridDialog : Window
     {
         if (!TryReadTiles(out int val))
         {
-            _previewText.Text = $"1 ~ {MainViewModel.MaxTiles} 사이의 칸 수를 입력하세요.";
+            _previewText.Text = $"1 ~ {_vm.MaxTiles} 사이의 칸 수를 입력하세요.";
             if (_okButton is not null) _okButton.IsEnabled = false;
             return;
         }
@@ -274,7 +275,7 @@ public sealed class CustomGridDialog : Window
         if (_okButton is not null) _okButton.IsEnabled = true;
         var (w, h) = _vm.PreviewSyncedTiles(_isWidth, val);
         string modeHint = _vm.IsImageFirstMode && _vm.HasSource ? " · 사진비율 연동" : "";
-        _previewText.Text = $"→ {w} × {h}칸  ({w * MainViewModel.TileSize} × {h * MainViewModel.TileSize} px{modeHint})";
+        _previewText.Text = $"→ {w} × {h}칸  ({w * _vm.TileSize} × {h * _vm.TileSize} px{modeHint})";
     }
 
     private void OnConfirmClick(object sender, RoutedEventArgs e)
